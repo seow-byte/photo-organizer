@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진 정리</title>
+<meta name="claude:search" content="사진 폴더를 고르면 얼굴과 날짜를 읽어서 사람별·연도별 폴더로 정리해 ZIP 파일로 저장해 주는 사진 정리 도구입니다. 같은 사진은 화질이 좋은 한 장만 남기고 나머지는 중복 폴더에 모으며, 혼자 나온 사진과 함께 나온 사진도 나눕니다. 사진은 업로드되지 않고 브라우저 안에서만 처리됩니다. 앨범 정리, 사진 분류, 얼굴 인식 정리 앱으로도 부를 수 있습니다.">
+<meta name="description" content="얼굴과 날짜로 사진을 인물별·연도별로 정리해요. 사진은 업로드되지 않고 이 컴퓨터 안에서만 처리돼요.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234f5bff'/%3E%3Ccircle cx='12' cy='13' r='4' fill='white'/%3E%3Ccircle cx='21' cy='15' r='3' fill='white' opacity='.7'/%3E%3Cpath d='M5 25c1-5 5-7 7-7s6 2 7 7z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.4c.5 0 1 .2 1.3.6l1 1.2c.2.2.5.4.8.4h6.5A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="currentColor"/></symbol>
+</svg>
+
+<header class="top">
+  <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><circle cx="12" cy="13" r="4"/><circle cx="21" cy="15" r="3" opacity=".7"/><path d="M5 25c1-5 5-7 7-7s6 2 7 7z"/></svg></span>
+  <span class="brand">사진 정리</span>
+</header>
+
+<main>
+  <!-- 1. 시작 -->
+  <section class="view" id="v-start">
+    <h1 id="start-title">날짜별로<br>사진을 정리해요</h1>
+    <p class="lead">사진은 업로드되지 않고, 이 컴퓨터 안에서만 처리돼요.</p>
+
+    <div class="resume" id="resume" hidden>
+      <div class="resume-text"><b id="resume-name"></b><small id="resume-sub"></small></div>
+      <div class="resume-actions">
+        <button class="btn soft sm" id="resume-run" type="button">새 사진 정리</button>
+        <button class="btn soft sm" id="resume-watch" type="button">자동 정리</button>
+      </div>
+    </div>
+
+    <div class="seg full" id="groupby" role="group" aria-label="정리 기준">
+      <button type="button" data-by="date">날짜별로</button>
+      <button type="button" data-by="person">사람별로</button>
+    </div>
+    <button class="btn primary big" id="pick" type="button">사진 폴더 선택</button>
+    <p class="pick-hint" id="pick-sub">폴더를 이 창에 끌어다 놓아도 돼요</p>
+    <input type="file" id="pick-input" webkitdirectory multiple hidden>
+    <p class="hint compat" id="compat-note" hidden>ZIP 파일로 저장돼요.</p>
+
+    <div class="preview" aria-label="정리 결과 예시">
+      <p class="label">이렇게 정리돼요</p>
+      <ul class="tree" id="tree">
+        <li class="t0"><svg class="ic"><use href="#i-folder"/></svg>인물01</li>
+        <li class="t1"><svg class="ic"><use href="#i-folder"/></svg>독사진<span class="yrs">2022 · 2023</span></li>
+        <li class="t1"><svg class="ic"><use href="#i-folder"/></svg>같이<span class="yrs">2023</span></li>
+        <li class="t0"><svg class="ic"><use href="#i-folder"/></svg>인물02</li>
+        <li class="t0 dim"><svg class="ic"><use href="#i-folder"/></svg>얼굴없음</li>
+        <li class="t0 dim"><svg class="ic"><use href="#i-folder"/></svg>중복</li>
+      </ul>
+    </div>
+
+    <details class="settings">
+      <summary>설정</summary>
+      <div class="row" id="min-row">
+        <div class="row-text"><b>폴더 만들 기준</b><small>사진이 <b id="min-n">3</b>장 이상 나온 사람만 폴더로 만들어요.</small></div>
+        <div class="stepper">
+          <button type="button" id="min-dec" aria-label="줄이기">−</button>
+          <output id="min-val">3</output>
+          <button type="button" id="min-inc" aria-label="늘리기">+</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-text"><b>폴더 단위</b><small>2023 · 2023-05 · 2023-05-03</small></div>
+        <div class="seg" id="date-unit" role="group" aria-label="날짜 폴더 단위">
+          <button type="button" data-unit="year" class="on">연도</button>
+          <button type="button" data-unit="month">연·월</button>
+          <button type="button" data-unit="day">연·월·일</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-text"><b>중복 사진 찾기</b><small>같은 사진은 화질 좋은 한 장만 남기고 '중복'에 모아요.</small></div>
+        <label class="switch"><input type="checkbox" id="dedupe" aria-label="중복 사진 찾기" checked><i></i></label>
+      </div>
+      <div class="row">
+        <div class="row-text"><b>사진 속 날짜 읽기</b><small>필름 카메라 날짜 인쇄를 읽어요 (실험 기능)</small></div>
+        <label class="switch"><input type="checkbox" id="stamp" aria-label="사진 속 날짜 읽기"><i></i></label>
+      </div>
+      <div class="row">
+        <div class="row-text"><b>정리 방식</b><small id="mode-desc"></small></div>
+        <div class="seg" id="mode" role="group" aria-label="정리 방식">
+          <button type="button" data-mode="ask">하나씩</button>
+          <button type="button" data-mode="quick">바로 정리</button>
+          <button type="button" data-mode="auto">묻지 않고</button>
+        </div>
+      </div>
+      <div class="row" id="qdelivery-row">
+        <div class="row-text"><b>저장 방식</b><small id="qdelivery-desc"></small></div>
+        <div class="seg" id="qdelivery" role="group" aria-label="저장 방식">
+          <button type="button" data-d="copy">폴더 복사</button>
+          <button type="button" data-d="zip">ZIP</button>
+          <button type="button" data-d="zipPerson">사람별 ZIP</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-text"><b>확인 간격</b><small>자동 정리 중에 이 간격마다 새 사진을 확인해요.</small></div>
+        <div class="seg" id="watch-int" role="group" aria-label="확인 간격">
+          <button type="button" data-min="1">1분</button>
+          <button type="button" data-min="5" class="on">5분</button>
+          <button type="button" data-min="15">15분</button>
+          <button type="button" data-min="60">1시간</button>
+        </div>
+      </div>
+    </details>
+    <button class="link tiny" id="open-library" type="button" hidden></button>
+  </section>
+
+  <!-- 2. 진행 -->
+  <section class="view" id="v-progress" aria-live="polite">
+    <p class="eyebrow" id="p-stage">준비하는 중</p>
+    <div class="pct"><span id="p-num">0</span><small>%</small></div>
+    <div class="bar" id="p-barwrap"><i id="p-bar"></i></div>
+    <p class="status" id="p-status"></p>
+    <div class="faces" id="p-faces" aria-hidden="true"></div>
+    <button class="link" id="p-cancel" type="button">중지</button>
+  </section>
+
+  <!-- 3. 사람 확인 -->
+  <section class="view" id="v-people">
+    <h2 id="people-title"></h2>
+    <p class="lead small" id="people-lead">이름을 적으면 폴더 이름이 돼요. 건너뛰어도 괜찮아요. 같은 사람이 나뉘어 있다면 같은 이름을 적어 주세요.</p>
+    <p class="hint known" id="people-known" hidden></p>
+    <div class="grid" id="people-grid"></div>
+    <button class="link" id="people-cancel" type="button" hidden>처음으로</button>
+  </section>
+
+  <!-- 4. 저장 방식 -->
+  <section class="view" id="v-save">
+    <h2>어떻게 저장할까요?</h2>
+    <p class="lead small" id="save-sum"></p>
+    <div class="opts" id="save-list" role="radiogroup" aria-label="저장 방식"></div>
+    <button class="btn primary" id="save-go" type="button">정리 시작</button>
+    <button class="link" id="save-back" type="button">이름 다시 보기</button>
+    <button class="link" id="save-cancel" type="button">취소</button>
+  </section>
+
+  <!-- 5. 완료 -->
+  <section class="view" id="v-done">
+    <div class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h2 id="done-title">정리가 끝났어요</h2>
+    <p class="lead small" id="done-where"></p>
+    <div class="stats" id="done-stats"></div>
+    <div class="unsaved" id="done-unsaved" hidden></div>
+    <ul class="notes" id="done-notes"></ul>
+    <button class="btn primary" id="to-watch" type="button" hidden>자동 정리 시작</button>
+    <button class="link" id="again" type="button">처음으로</button>
+  </section>
+
+  <!-- 자동 감시 -->
+  <section class="view" id="v-watch" aria-live="polite">
+    <div class="pulse"><i id="watch-dot"></i></div>
+    <h2>자동으로 정리하고 있어요</h2>
+    <p class="lead small" id="watch-where"></p>
+    <div class="stats" id="watch-stats"></div>
+    <div class="bar slim" id="w-barwrap"><i id="w-bar"></i></div>
+    <p class="status" id="w-status"></p>
+    <ul class="notes" id="watch-log"></ul>
+    <button class="btn soft" id="watch-now" type="button">지금 확인</button>
+    <button class="link" id="watch-stop" type="button">자동 정리 끝내기</button>
+  </section>
+
+  <!-- 저장된 사람 -->
+  <section class="view" id="v-library">
+    <h2>저장된 사람</h2>
+    <p class="lead small">한 번 알려 준 사람은 다음 사진부터 알아서 정리해요. 이름을 바꾸면 폴더 이름도 같이 바뀌어요.</p>
+    <p class="hint" id="lib-empty" hidden>아직 저장된 사람이 없어요. 아래에서 정리 기록을 지울 수 있어요.</p>
+    <div class="grid" id="lib-grid"></div>
+    <button class="btn soft" id="lib-back" type="button">처음으로</button>
+    <div class="lib-actions">
+      <button class="btn danger" id="lib-clear-files" type="button">정리 기록 지우기</button>
+      <button class="btn danger" id="lib-forget" type="button">저장된 사람 모두 지우기</button>
+    </div>
+  </section>
+</main>
+
+<div class="veil" aria-hidden="true">여기에 놓으세요</div>
+<!-- 애니메이션이 걸린 화면 밖에 둬야 화면 아래에 고정된다 -->
+<div class="dock" id="dock" hidden><button class="btn primary" id="go" type="button">다음</button></div>
+<dialog id="confirm"><p id="confirm-msg"></p><div class="dlg-actions"><button class="btn soft sm" id="confirm-no" type="button">취소</button><button class="btn primary sm" id="confirm-ok" type="button">확인</button></div></dialog>
+<div class="toast" id="toast" role="alert" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
