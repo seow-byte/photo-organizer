@@ -155,6 +155,10 @@ export async function processEntries({ entries, lib, settings, pool, ui, auto, q
     ? await organizeToZip({ ...common, perPerson: choice.delivery === "zipPerson" })
     : await fsio.organizeToFolder({ ...common, dest: choice.dest, outName: core.OUT_NAME, mode: choice.delivery === "move" ? "move" : "copy" });
 
+  // 원본을 옮겼다면, 사진이 모두 빠져나가 빈 하위 폴더는 치운다
+  if (choice.delivery === "move" && res.okIdx.length) {
+    try { res.prunedDirs = await fsio.pruneEmpty(choice.dest, res.okIdx.map((i) => entries[i].path)); } catch { /* 정리 못 해도 사진 이동에는 영향 없음 */ }
+  }
   const stats = { dupCount, merged: people.merged, newPeople: 0, knownPresent };
   // 폴더로 정리하다가 중지했어도, 이미 폴더에 들어간 사진이 있으면 그만큼은 저장해 둔다
   // (안 그러면 다음 실행에서 새 사람 번호가 겹치고, 정리해 둔 사진을 또 처리한다)

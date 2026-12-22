@@ -11,7 +11,7 @@ const $ = (s) => document.querySelector(s);
 const fmt = (n) => n.toLocaleString("ko-KR");
 const fmtTime = (ms, full) => new Date(ms).toLocaleString("ko-KR", full ? { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" } : { hour: "numeric", minute: "2-digit" });
 const state = {
-  min: 3, dedupe: true, stamp: false, dateUnit: "year", groupBy: "date", delivery: "copy", mode: "quick", qdelivery: "copy", watchMin: 5,
+  min: 3, dedupe: true, stamp: false, dateUnit: "year", groupBy: "date", delivery: "copy", mode: "quick", qdelivery: "move", watchMin: 5,
   pool: null, running: false, cancel: false, root: null, rootName: "", urls: [], inputs: [], lib: null,
   watch: { on: false },
 };
@@ -100,19 +100,19 @@ const denied = () => Object.assign(new Error("denied"), { name: "NotAllowedError
 
 // ── 설정 ──────────────────────────────────────────────────
 function saveSettings() {
-  try { localStorage.setItem("photo-sorter", JSON.stringify({ min: state.min, dedupe: state.dedupe, stamp: state.stamp, dateUnit: state.dateUnit, groupBy: state.groupBy, delivery: state.delivery, mode: state.mode, qdelivery: state.qdelivery, watchMin: state.watchMin })); } catch { /* 저장 못 해도 동작 */ }
+  try { localStorage.setItem("photo-sorter", JSON.stringify({ min: state.min, dedupe: state.dedupe, stamp: state.stamp, dateUnit: state.dateUnit, groupBy: state.groupBy, delivery: state.delivery, mode: state.mode, qdelivery: state.qdelivery, watchMin: state.watchMin, v: 2 })); } catch { /* 저장 못 해도 동작 */ }
 }
 
 function syncSettings() {
   $("#min-val").textContent = $("#min-n").textContent = state.min;
   $("#dedupe").checked = state.dedupe;
   $("#stamp").checked = state.stamp;
-  if (state.qdelivery === "copy" && !fsio.canPickFolder) state.qdelivery = "zip"; // 폴더 쓰기가 안 되는 환경
-  const MODE_DESC = { ask: state.groupBy === "date" ? "저장 방식을 직접 골라요." : "이름과 저장 방식을 직접 골라요.", quick: state.groupBy === "date" ? "폴더만 고르면 날짜를 읽어서 바로 정리해요." : "폴더만 고르면 분석하고, 새로 찾은 사람의 폴더 이름만 확인해요.", auto: state.groupBy === "date" ? "묻지 않고 끝까지 정리해요. 원본은 지우지 않아요." : "이름도 묻지 않고 끝까지 정리해요. 원본은 지우지 않아요." };
+  if ((state.qdelivery === "copy" || state.qdelivery === "move") && !fsio.canPickFolder) state.qdelivery = "zip"; // 폴더 쓰기가 안 되는 환경
+  const MODE_DESC = { ask: state.groupBy === "date" ? "저장 방식을 직접 골라요." : "이름과 저장 방식을 직접 골라요.", quick: state.groupBy === "date" ? "폴더만 고르면 날짜를 읽어서 바로 정리해요." : "폴더만 고르면 분석하고, 새로 찾은 사람의 폴더 이름만 확인해요.", auto: (state.groupBy === "date" ? "묻지 않고 끝까지 정리해요." : "이름도 묻지 않고 끝까지 정리해요.") + (state.qdelivery === "move" ? " 원본을 옮기기 전에는 한 번 물어봐요." : " 원본은 지우지 않아요.") };
   $("#mode-desc").textContent = MODE_DESC[state.mode];
   $("#qdelivery-row").hidden = state.mode === "ask"; // '하나씩'에서는 정리할 때마다 저장 방식을 고른다
-  $("#qdelivery-desc").textContent = state.qdelivery === "copy" ? "'정리된 사진' 폴더를 사진 폴더 안에 만들어요." : state.qdelivery === "zip" ? "ZIP 파일 하나로 내려받아요." : "사람마다 ZIP을 따로 내려받아요.";
-  $("#pick-sub").textContent = state.mode === "ask" ? "폴더를 이 창에 끌어다 놓아도 돼요" : "고르면 바로 정리해요. 끌어다 놓아도 돼요";
+  $("#qdelivery-desc").textContent = state.qdelivery === "move" ? "사진을 '정리된 사진' 폴더로 옮겨요. 원본 자리에는 남지 않아요." : state.qdelivery === "copy" ? "'정리된 사진' 폴더를 사진 폴더 안에 만들어요." : state.qdelivery === "zip" ? "ZIP 파일 하나로 내려받아요." : "사람마다 ZIP을 따로 내려받아요.";
+  $("#pick-sub").textContent = state.mode === "ask" ? "폴더를 이 창에 끌어다 놓아도 돼요" : state.qdelivery === "move" ? "고르면 정리해서 원본을 옮겨요. 시작 전에 한 번 물어봐요" : "고르면 바로 정리해요. 끌어다 놓아도 돼요";
   const byDate = state.groupBy === "date";
   $("#min-row").hidden = byDate; // 사람 폴더 기준은 사람별 정리에서만 쓴다
   $("#start-title").innerHTML = byDate ? "날짜별로<br>사진을 정리해요" : "얼굴과 날짜로<br>사진을 정리해요";
@@ -120,12 +120,13 @@ function syncSettings() {
   zp.textContent = byDate ? "폴더별 ZIP" : "사람별 ZIP";
   if (state.qdelivery === "zipPerson") $("#qdelivery-desc").textContent = byDate ? "날짜 폴더마다 ZIP을 따로 내려받아요." : "사람마다 ZIP을 따로 내려받아요.";
   renderPreview();
+  renderSteps();
   const mark = (b, on) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); };
   document.querySelectorAll("#date-unit button").forEach((b) => mark(b, b.dataset.unit === state.dateUnit));
   document.querySelectorAll("#watch-int button").forEach((b) => mark(b, +b.dataset.min === state.watchMin));
   document.querySelectorAll("#mode button").forEach((b) => mark(b, b.dataset.mode === state.mode));
   document.querySelectorAll("#groupby button").forEach((b) => mark(b, b.dataset.by === state.groupBy));
-  document.querySelectorAll("#qdelivery button").forEach((b) => { mark(b, b.dataset.d === state.qdelivery); b.disabled = b.dataset.d === "copy" && !fsio.canPickFolder; });
+  document.querySelectorAll("#qdelivery button").forEach((b) => { mark(b, b.dataset.d === state.qdelivery); b.disabled = (b.dataset.d === "copy" || b.dataset.d === "move") && !fsio.canPickFolder; });
   saveSettings();
 }
 
@@ -140,8 +141,10 @@ function initSettings() {
     if (DELIVERY.some((d) => d.id === s.delivery)) state.delivery = s.delivery;
     if (["ask", "quick", "auto"].includes(s.mode)) state.mode = s.mode;
     else if (s.auto === true) state.mode = "auto"; // 예전 설정(묻지 않고 정리)을 옮겨 온다
-    if (["copy", "zip", "zipPerson"].includes(s.qdelivery)) state.qdelivery = s.qdelivery;
-    else if (!fsio.canPickFolder) state.qdelivery = "zip";
+    // v2 이전에는 '복사'가 기본값일 뿐 직접 고른 게 아니었으니, 새 기본값('원본 옮기기')을 쓴다
+    if (s.v === 2 && ["move", "copy", "zip", "zipPerson"].includes(s.qdelivery)) state.qdelivery = s.qdelivery;
+    else if (s.v !== 2 && ["zip", "zipPerson"].includes(s.qdelivery)) state.qdelivery = s.qdelivery; // 예전에 ZIP을 골랐다면 그대로
+    if (!fsio.canPickFolder && (state.qdelivery === "move" || state.qdelivery === "copy")) state.qdelivery = "zip";
     if ([1, 5, 15, 60].includes(s.watchMin)) state.watchMin = s.watchMin;
   } catch { /* 기본값 사용 */ }
   $("#min-dec").addEventListener("click", () => { state.min = Math.max(1, state.min - 1); syncSettings(); });
@@ -174,14 +177,16 @@ function renderResume() {
 async function autoChoice(watch = false) {
   const m = state.lib.meta;
   // 폴더를 고르지 못했거나(Firefox·Safari·웹 주소) ZIP을 골랐다면 ZIP. 자동 감시는 ZIP을 내려받을 수 없으니 항상 폴더 복사.
-  const zip = !watch && (state.qdelivery !== "copy" || !state.root); // state.root는 폴더를 직접 고른 경우에만 있다
+  const folder = state.qdelivery === "copy" || state.qdelivery === "move";
+  const zip = !watch && (!folder || !state.root); // state.root는 폴더를 직접 고른 경우에만 있다
   if (zip) return { delivery: state.qdelivery === "zipPerson" ? "zipPerson" : "zip", dest: null };
+  if (state.qdelivery === "move" && state.root) return { delivery: "move", dest: state.root }; // 원본을 옮겨 정리(시작 전에 확인을 받았다)
   // 저장해 둔 '다른 폴더'는 쓰기 권한이 지금 살아 있을 때만 쓴다(없으면 클릭 없이는 다시 받을 수 없으니 원본 폴더 안으로)
   if (m.delivery === "other" && m.dest && (await m.dest.queryPermission?.({ mode: "readwrite" })) === "granted") return { delivery: "other", dest: m.dest };
   return { delivery: "copy", dest: state.root };
 }
 /** '바로 정리'·'묻지 않고'에서 폴더에 직접 쓰려면(폴더 복사) 폴더를 고를 때 쓰기 권한까지 받아 둬야 한다 */
-const needsWrite = () => state.mode !== "ask" && state.qdelivery === "copy" && fsio.canPickFolder;
+const needsWrite = () => state.mode !== "ask" && (state.qdelivery === "copy" || state.qdelivery === "move") && fsio.canPickFolder;
 
 /** 자동 실행에 필요한 쓰기 권한을 받는다. 반드시 클릭 같은 사용자 동작 안에서 불러야 한다. */
 async function grantForAuto(root) {
@@ -210,6 +215,21 @@ async function rememberRun(delivery, dest) {
 }
 
 // ── 수동/자동 실행 ────────────────────────────────────────
+/** 시작 화면의 '사용 방법'. 정리 기준·정리 방식·저장 방식에 맞춰 문장이 바뀐다. */
+function renderSteps() {
+  const byDate = state.groupBy === "date", ask = state.mode === "ask";
+  const wait = byDate ? "끝날 때까지 기다려요. 사진이 많으면 몇 분 걸릴 수 있어요." : state.mode === "auto" ? "끝날 때까지 기다려요. 사람 이름은 나중에 바꿀 수 있어요." : "새로 찾은 사람의 폴더 이름을 확인하고 <b>정리 시작</b>을 눌러요. 이름은 안 바꿔도 돼요.";
+  const step3 = ask ? (byDate ? "저장 방식을 골라요." : "사람 이름을 적고 저장 방식을 골라요.") : wait;
+  const zipPer = byDate ? "폴더별 ZIP 파일로" : "사람별 ZIP 파일로";
+  const step4 = ask ? "고른 방식대로 저장돼요. 원본은 지우지 않는 방식을 권해요."
+    : state.qdelivery === "move" ? "사진 폴더 안의 <b>'정리된 사진'</b> 폴더로 <b>원본이 옮겨져요</b>. 시작하기 전에 한 번 물어봐요."
+    : state.qdelivery === "copy" ? "사진 폴더 안의 <b>'정리된 사진'</b> 폴더에 복사돼요. 원본은 그대로예요."
+    : state.qdelivery === "zipPerson" ? `${zipPer} 내려받아요. 저장 확인 창이 뜨면 '허용'을 눌러 주세요.`
+    : "ZIP 파일로 내려받아요. 저장 확인 창이 뜨면 '허용'을 눌러 주세요.";
+  const steps = ["위에서 <b>날짜별로</b> 또는 <b>사람별로</b>를 골라요.", "<b>사진 폴더 선택</b>을 누르거나, 폴더를 이 창에 끌어다 놓아요.", step3, step4];
+  $("#steps").innerHTML = steps.map((t) => `<li><span>${t}</span></li>`).join("");
+}
+
 /** 시작 화면의 '이렇게 정리돼요' 예시. 정리 기준과 폴더 단위에 맞춰 바뀐다. */
 function renderPreview() {
   const li = (cls, text, yrs) => `<li class="${cls}"><svg class="ic"><use href="#i-folder"/></svg>${text}${yrs ? `<span class="yrs">${yrs}</span>` : ""}</li>`;
@@ -273,6 +293,12 @@ async function runSource(source, { mode = "ask" } = {}) {
     }
     if (!entries.length) {
       toast(skipped ? `새 사진이 없어요. 이미 정리한 ${fmt(skipped)}장은 건너뛰었어요.` : "이 폴더에서 사진을 찾지 못했어요.");
+      show("start");
+      return;
+    }
+
+    // 원본을 옮기는 정리는 되돌리기 어려우니, 시작하기 전에 한 번 확인한다
+    if ((auto || quick) && state.qdelivery === "move" && state.root && !(await askConfirm(`'${state.rootName}' 폴더의 사진 ${fmt(entries.length)}장을 정리해서 '정리된 사진' 폴더로 옮겨요.\n원본 자리에는 남지 않아요. 계속할까요?`, "옮기기", true))) {
       show("start");
       return;
     }
@@ -543,6 +569,7 @@ const watchUi = (w) => ({
 });
 
 async function startWatch() {
+  if (state.qdelivery === "move" && state.root && !(await askConfirm("새 사진이 생기면 알아서 정리해서 '정리된 사진' 폴더로 옮겨요.\n원본 자리에는 남지 않아요. 계속할까요?", "옮기면서 정리", true))) return;
   state.watch = { on: true, timer: null, busy: false, paused: false, added: 0, newPeople: 0, lastCheck: null, nextAt: 0, log: [] };
   show("watch");
   renderWatch();

@@ -152,6 +152,30 @@ export async function organizeToFolder({ dest, outName, entries, photos, plan, m
   return res;
 }
 
+/** 원본을 옮기고 난 뒤, 사진이 빠져나가 텅 빈 하위 폴더만 지운다(다른 파일이 하나라도 남은 폴더는 그대로 둔다).
+ *  paths: 옮긴 사진들의 하위 폴더 경로 배열들. 가장 깊은 폴더부터 위로 올라가며 비었는지 확인한다. */
+export async function pruneEmpty(root, paths) {
+  const seen = new Set();
+  const dirs = [];
+  for (const path of paths) for (let n = path.length; n > 0; n--) {
+    const key = path.slice(0, n).join("/");
+    if (!seen.has(key)) { seen.add(key); dirs.push(path.slice(0, n)); }
+  }
+  dirs.sort((a, b) => b.length - a.length);
+  let removed = 0;
+  for (const p of dirs) {
+    try {
+      let parent = root;
+      for (const part of p.slice(0, -1)) parent = await parent.getDirectoryHandle(part);
+      const dir = await parent.getDirectoryHandle(p.at(-1));
+      if (!(await dir.entries().next()).done) continue; // 비어 있지 않으면 건드리지 않는다
+      await parent.removeEntry(p.at(-1));
+      removed++;
+    } catch { /* 이미 없거나 못 지우면 그대로 둔다 */ }
+  }
+  return removed;
+}
+
 // ── 폴더 이름 바꾸기 · 합치기 ─────────────────────────────
 async function copyTree(src, dst, stats) {
   for await (const [name, h] of src.entries()) {

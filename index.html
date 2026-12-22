@@ -57,6 +57,12 @@
       </ul>
     </div>
 
+    <div class="howto" aria-label="사용 방법">
+      <p class="label">사용 방법</p>
+      <ol class="steps" id="steps"></ol>
+      <p class="note">정리하는 동안에는 이 탭을 닫지 마세요. 사진은 인터넷으로 보내지 않아요.</p>
+    </div>
+
     <details class="settings">
       <summary>설정</summary>
       <div class="row" id="min-row">
@@ -94,7 +100,8 @@
       <div class="row" id="qdelivery-row">
         <div class="row-text"><b>저장 방식</b><small id="qdelivery-desc"></small></div>
         <div class="seg" id="qdelivery" role="group" aria-label="저장 방식">
-          <button type="button" data-d="copy">폴더 복사</button>
+          <button type="button" data-d="move">원본 옮기기</button>
+          <button type="button" data-d="copy">복사</button>
           <button type="button" data-d="zip">ZIP</button>
           <button type="button" data-d="zipPerson">사람별 ZIP</button>
         </div>
